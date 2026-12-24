@@ -1,5 +1,5 @@
 # app.py (THE REAL, FINAL, CLEAN, EASY-TO-READ FULL CODE)
-
+ 
 import os
 import asyncio
 import secrets
@@ -8,8 +8,9 @@ import uvicorn
 import re
 import logging
 from contextlib import asynccontextmanager
-
-from pyrogram import Client, filters, enums
+ 
+from pyrogram import Client, filters, enums, utils
+utils.MIN_CHANNEL_ID = -1009999999999  # Pyrogram 2.0.106 rejects newer, larger channel IDs
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, ChatMemberUpdated
 from pyrogram.errors import FloodWait, UserNotParticipant
 from fastapi import FastAPI, Request, HTTPException
@@ -21,15 +22,15 @@ from pyrogram.session import Session, Auth
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 import math
-
+ 
 # Project ki dusri files se important cheezein import karo
 from config import Config
 from database import db
-
+ 
 # =====================================================================================
 # --- SETUP: BOT, WEB SERVER, AUR LOGGING ---
 # =====================================================================================
-
+ 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
@@ -46,7 +47,7 @@ async def lifespan(app: FastAPI):
         me = await bot.get_me()
         Config.BOT_USERNAME = me.username
         print(f"✅ Main Bot [@{Config.BOT_USERNAME}] safaltapoorvak start ho gaya.")
-
+ 
         # --- MULTI-CLIENT STARTUP ---
         multi_clients[0] = bot
         work_loads[0] = 0
@@ -55,7 +56,7 @@ async def lifespan(app: FastAPI):
         print(f"Verifying storage channel ({Config.STORAGE_CHANNEL})...")
         await bot.get_chat(Config.STORAGE_CHANNEL)
         print("✅ Storage channel accessible hai.")
-
+ 
         if Config.FORCE_SUB_CHANNEL:
             try:
                 print(f"Verifying force sub channel ({Config.FORCE_SUB_CHANNEL})...")
@@ -68,7 +69,7 @@ async def lifespan(app: FastAPI):
             await cleanup_channel(bot)
         except Exception as e:
             print(f"Warning: Channel cleanup fail ho gaya. Error: {e}")
-
+ 
         print("--- Lifespan: Startup safaltapoorvak poora hua. ---")
     
     except Exception as e:
@@ -80,7 +81,7 @@ async def lifespan(app: FastAPI):
     if bot.is_initialized:
         await bot.stop()
     print("--- Lifespan: Shutdown poora hua. ---")
-
+ 
 app = FastAPI(lifespan=lifespan)
 templates = Jinja2Templates(directory="templates")
 app.add_middleware(
@@ -90,24 +91,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
+ 
 # --- LOG FILTER: YEH SIRF /dl/ WALE LOGS KO CHUPAYEGA ---
 class HideDLFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         # Agar log message mein "GET /dl/" hai, toh usse mat dikhao
         return "GET /dl/" not in record.getMessage()
-
+ 
 # Uvicorn ke 'access' logger par filter lagao
 logging.getLogger("uvicorn.access").addFilter(HideDLFilter())
 # --- FIX KHATAM ---
-
+ 
 bot = Client("SimpleStreamBot", api_id=Config.API_ID, api_hash=Config.API_HASH, bot_token=Config.BOT_TOKEN, in_memory=True)
 multi_clients = {}; work_loads = {}; class_cache = {}
-
+ 
 # =====================================================================================
 # --- MULTI-CLIENT LOGIC ---
 # =====================================================================================
-
+ 
 class TokenParser:
     """ Environment variables se MULTI_TOKENs ko parse karta hai. """
     @staticmethod
@@ -118,7 +119,7 @@ class TokenParser:
                 filter(lambda n: n[0].startswith("MULTI_TOKEN"), sorted(os.environ.items()))
             )
         }
-
+ 
 async def start_client(client_id, bot_token):
     """ Ek naye client bot ko start karta hai. """
     try:
@@ -136,7 +137,7 @@ async def start_client(client_id, bot_token):
         print(f"✅ Client {client_id} started successfully.")
     except Exception as e:
         print(f"!!! CRITICAL ERROR: Failed to start Client {client_id} - Error: {e}")
-
+ 
 async def initialize_clients():
     """ Saare additional clients ko initialize karta hai. """
     all_tokens = TokenParser.parse_from_env()
@@ -147,14 +148,14 @@ async def initialize_clients():
     print(f"Found {len(all_tokens)} extra clients. Starting them...")
     tasks = [start_client(i, token) for i, token in all_tokens.items()]
     await asyncio.gather(*tasks)
-
+ 
     if len(multi_clients) > 1:
         print(f"✅ Multi-Client Mode Enabled. Total Clients: {len(multi_clients)}")
-
+ 
 # =====================================================================================
 # --- HELPER FUNCTIONS ---
 # =====================================================================================
-
+ 
 def get_readable_file_size(size_in_bytes):
     if not size_in_bytes:
         return '0B'
@@ -165,7 +166,7 @@ def get_readable_file_size(size_in_bytes):
         size_in_bytes /= power
         n += 1
     return f"{size_in_bytes:.2f} {power_labels[n]}"
-
+ 
 def mask_filename(name: str):
     if not name:
         return "Protected File"
@@ -183,11 +184,11 @@ def mask_filename(name: str):
         metadata_part = ""
     masked_title = ''.join(c if (i % 3 == 0 and c.isalnum()) else ('*' if c.isalnum() else c) for i, c in enumerate(title_part))
     return f"{masked_title} {metadata_part}{ext}".strip()
-
+ 
 # =====================================================================================
 # --- PYROGRAM BOT HANDLERS ---
 # =====================================================================================
-
+ 
 @bot.on_message(filters.command("start") & filters.private)
 async def start_command(client: Client, message: Message):
     user_id = message.from_user.id
@@ -211,24 +212,24 @@ async def start_command(client: Client, message: Message):
                     reply_markup=keyboard, quote=True
                 )
                 return
-
+ 
         final_link = f"{Config.BASE_URL}/show/{unique_id}"
         reply_text = f"__✅ Verification Successful!\n\nCopy Link:__ `{final_link}`"
         button = InlineKeyboardMarkup([[InlineKeyboardButton("Open Link", url=final_link)]])
         await message.reply_text(reply_text, reply_markup=button, quote=True, disable_web_page_preview=True)
-
+ 
     else:
         reply_text = f"""
 👋 **Hello, {user_name}!**
-
+ 
 __Welcome To Sharing Box Bot. I Can Help You Create Permanent, Shareable Links For Your Files.__
-
+ 
 **How To Use Me:**
-
+ 
 __Just Send Or Forward Any File To Me And I will instantly give you a special link that you can share with anyone!__
 """
         await message.reply_text(reply_text)
-
+ 
 async def handle_file_upload(message: Message, user_id: int):
     try:
         sent_message = await message.copy(chat_id=Config.STORAGE_CHANNEL)
@@ -241,11 +242,11 @@ async def handle_file_upload(message: Message, user_id: int):
         await message.reply_text("__✅ File Uploaded!__", reply_markup=button, quote=True)
     except Exception as e:
         print(f"!!! ERROR: {traceback.format_exc()}"); await message.reply_text("Sorry, something went wrong.")
-
+ 
 @bot.on_message(filters.private & (filters.document | filters.video | filters.audio))
 async def file_handler(_, message: Message):
     await handle_file_upload(message, message.from_user.id)
-
+ 
 @bot.on_chat_member_updated(filters.chat(Config.STORAGE_CHANNEL))
 async def simple_gatekeeper(c: Client, m_update: ChatMemberUpdated):
     try:
@@ -254,7 +255,7 @@ async def simple_gatekeeper(c: Client, m_update: ChatMemberUpdated):
             if u.id==Config.OWNER_ID or u.is_self: return
             print(f"Gatekeeper: Kicking {u.id}"); await c.ban_chat_member(Config.STORAGE_CHANNEL,u.id); await c.unban_chat_member(Config.STORAGE_CHANNEL,u.id)
     except Exception as e: print(f"Gatekeeper Error: {e}")
-
+ 
 async def cleanup_channel(c: Client):
     print("Gatekeeper: Running cleanup..."); allowed={Config.OWNER_ID,c.me.id}
     try:
@@ -265,7 +266,7 @@ async def cleanup_channel(c: Client):
             except FloodWait as e: await asyncio.sleep(e.value)
             except Exception as e: print(f"Cleanup Error: {e}")
     except Exception as e: print(f"Cleanup Error: {e}")
-
+ 
 # =====================================================================================
 # --- FASTAPI WEB SERVER ---
 # =====================================================================================
@@ -276,14 +277,11 @@ async def health_check():
     This route provides a 200 OK response for uptime monitors.
     """
     return {"status": "ok", "message": "Server is healthy and running!"}
-
+ 
 @app.get("/show/{unique_id}", response_class=HTMLResponse)
 async def show_page(request: Request, unique_id: str):
-    return templates.TemplateResponse(
-        "show.html",
-        {"request": request}
-    )
-
+    return templates.TemplateResponse(request, "show.html")
+ 
 @app.get("/api/file/{unique_id}", response_class=JSONResponse)
 async def get_file_details_api(request: Request, unique_id: str):
     message_id = await db.get_link(unique_id)
@@ -311,7 +309,7 @@ async def get_file_details_api(request: Request, unique_id: str):
         "vlc_player_link": f"intent:{Config.BASE_URL}/dl/{message_id}/{safe_file_name}#Intent;action=android.intent.action.VIEW;type={mime_type};package=org.videolan.vlc;end"
     }
     return response_data
-
+ 
 class ByteStreamer:
     def __init__(self,c:Client):self.client=c
     @staticmethod
@@ -337,7 +335,7 @@ class ByteStreamer:
                     cp+=1;o+=cs
                 else:break
         finally:work_loads[i]-=1
-
+ 
 @app.get("/dl/{mid}/{fname}")
 async def stream_media(r:Request,mid:int,fname:str):
     if not work_loads: raise HTTPException(503)
@@ -361,12 +359,13 @@ async def stream_media(r:Request,mid:int,fname:str):
         return StreamingResponse(body,status_code=sc,headers=hdrs)
     except FileNotFoundError:raise HTTPException(404)
     except Exception:print(traceback.format_exc());raise HTTPException(500)
-
+ 
 # =====================================================================================
 # --- MAIN EXECUTION BLOCK ---
 # =====================================================================================
-
+ 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     # Log level ko "info" rakho taaki hamara filter kaam kar sake
     uvicorn.run("app:app", host="0.0.0.0", port=port, log_level="info")
+ 
