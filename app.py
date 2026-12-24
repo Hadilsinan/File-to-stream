@@ -270,7 +270,7 @@ async def cleanup_channel(c: Client):
 # --- FASTAPI WEB SERVER ---
 # =====================================================================================
  
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 async def health_check():
     """
     This route provides a 200 OK response for uptime monitors.
