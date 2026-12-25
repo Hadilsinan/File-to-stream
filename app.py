@@ -367,5 +367,8 @@ async def stream_media(r:Request,mid:int,fname:str):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     # Log level ko "info" rakho taaki hamara filter kaam kar sake
-    uvicorn.run("app:app", host="0.0.0.0", port=port, log_level="info")
+    # Pyrogram ties its message handlers to the loop that exists at import, so serve on that same loop
+    server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=port, log_level="info"))
+    bot.loop.run_until_complete(server.serve())
+
  
